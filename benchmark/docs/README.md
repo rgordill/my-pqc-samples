@@ -108,7 +108,10 @@ Re-run steps 1 and 2 to upgrade an existing checkout. The dependency script chec
 installed version stamps, updates source tags, and rebuilds older or unknown
 installations. GnuTLS also rebuilds when the pinned leancrypto version changes.
 Set `NPROC=8` when running the dependency script to limit parallel build jobs.
-The current analysis in [REPORT.md](REPORT.md) uses run `20261126_183201`.
+The current analysis in [REPORT.md](REPORT.md) retains the cross-library baseline
+from `20261126_183201` and compares it with the IPP per-thread DRBG follow-up
+`20261128_202440`. The follow-up removes the early key-generation plateau and
+provides experimental evidence for the default RDSEED entropy-path bottleneck.
 
 ### Generate the Excel report
 
@@ -116,11 +119,14 @@ From the `benchmark` directory:
 
 ```bash
 bash scripts/generate-report.sh results/20261126_183201
-# Also refresh the Markdown analysis from the same measurements:
-bash scripts/generate-report.sh results/20261126_183201 --update-analysis
+# Generate the IPP-only DRBG workbook separately:
+bash scripts/generate-report.sh results/20261128_202440
 ```
 
 The default output is `report/PQC Algorithms comparison (update <YYYY-MM-DD>).xlsx`.
+The generator processes one run at a time. `--update-analysis` replaces
+`REPORT.md` and `AWS-vs-OpenSSL.md` with that run's generated analysis; it does
+not preserve the manually maintained RDSEED/DRBG comparison in the current report.
 The workbook follows the reference layout: raw `summary`, ML-KEM and ML-DSA
 comparison tables and the example’s native 3D clustered-column charts, and key-generation scaling tables for
 ML-KEM-768 and ML-DSA-65. It includes every measured library, thread count and
@@ -144,6 +150,31 @@ current run. To omit GnuTLS entirely, use `--exclude-gnutls`. Change the screeni
 limit with `--gnutls-max-ops-per-thread NUMBER`.
 
 Parser and filtering checks: `node --test scripts/generate-report.test.mjs`.
+
+### Compare IPP RDSEED and DRBG in Excel
+
+The two-run workbook retains all 616 November 26 source measurements and adds
+the 126 November 28 DRBG measurements. It includes the original cross-library
+single-thread tables, formula-linked comparisons for all 18 IPP combinations,
+and six editable charts with numeric worker axes. Charts compare ML-DSA-65
+key-generation speedup and throughput, ML-KEM-768 key generation and
+encapsulation, ML-DSA-44 signing, and ML-DSA-65 verification as a control.
+
+From the `benchmark` directory, regenerate this comparison with the bundled
+Node.js runtime (or your Node.js executable) and Artifact Tool:
+
+```bash
+node scripts/generate-ipp-rng-report.mjs \
+  results/20261126_183201 results/20261128_202440 \
+  "report/PQC Algorithms comparison (update 2026-11-28).xlsx"
+```
+
+Set `ARTIFACT_TOOL_NODE_MODULES` to the bundled `node_modules` directory when
+needed, and `PYTHON_BIN` to a Python 3 executable if the bundled runtime is
+unavailable. This builder is specific to these two runs and does not require the
+older Excel template. It reconciles scaling formulas to the source CSVs,
+checks recalculation after a source edit and row reorder, and renders QA
+previews in a temporary directory. It does not replace the Markdown analysis.
 
 ### Dynamic Linking Note
 
