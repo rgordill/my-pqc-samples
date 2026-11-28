@@ -162,14 +162,18 @@ else()
 endif()
 
 if(IPPCRYPTO_LIB_DIR AND EXISTS "${IPPCRYPTO_ROOT}/include/ippcp.h")
+    if(NOT OPENSSL3_LIB_DIR)
+        message(FATAL_ERROR "IPP benchmark DRBG requires OpenSSL 3.x at OPENSSL3_ROOT. Run scripts/build-deps.sh first.")
+    endif()
     add_executable(bench_ipp_crypto backends/ipp_crypto/bench_ipp_crypto.cpp)
-    target_include_directories(bench_ipp_crypto PRIVATE "${IPPCRYPTO_ROOT}/include")
+    target_include_directories(bench_ipp_crypto PRIVATE "${IPPCRYPTO_ROOT}/include" "${OPENSSL3_ROOT}/include")
     target_link_libraries(bench_ipp_crypto PRIVATE
         bench_common
         "${IPPCRYPTO_LIB_DIR}/libippcp.so"
+        "${OPENSSL3_LIB_DIR}/libcrypto.so"
         pthread
     )
-    set_target_properties(bench_ipp_crypto PROPERTIES BUILD_RPATH "${IPPCRYPTO_LIB_DIR}")
+    set_target_properties(bench_ipp_crypto PROPERTIES BUILD_RPATH "${IPPCRYPTO_LIB_DIR};${OPENSSL3_LIB_DIR}")
     message(STATUS "Intel IPP Crypto found at ${IPPCRYPTO_ROOT} - bench_ipp_crypto enabled")
 else()
     message(WARNING "Intel IPP Crypto not found at ${IPPCRYPTO_ROOT} - bench_ipp_crypto disabled. Run scripts/build-deps.sh first.")

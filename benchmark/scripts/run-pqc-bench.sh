@@ -137,7 +137,7 @@ ALGORITHMS=(ML-KEM-512 ML-KEM-768 ML-KEM-1024 ML-DSA-44 ML-DSA-65 ML-DSA-87
             SLH-DSA-SHA2-128s SLH-DSA-SHA2-128f SLH-DSA-SHA2-192f SLH-DSA-SHA2-256f
             SLH-DSA-SHAKE-128f SLH-DSA-SHAKE-256f)
 
-# GnuTLS PQC coverage (verified via dry-run against leancrypto 1.8.0):
+# GnuTLS PQC coverage (verified via dry-run against leancrypto 1.9.1):
 #   ML-KEM-768:           keygen only (encaps/decaps not in public API)
 #   ML-DSA-44/65/87:      keygen, sign, verify
 GNUTLS_ALGORITHMS=(ML-KEM-768 ML-DSA-44 ML-DSA-65 ML-DSA-87)

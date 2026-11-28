@@ -1,385 +1,155 @@
-# PQC Benchmark Report
-
-## Environment
-
-
-| Property  | Value                                            |
-| --------- | ------------------------------------------------ |
-| CPU       | Intel Core Ultra 7 165U (14 threads, P+E hybrid) |
-| Kernel    | 7.1.5-200.fc44.x86_64                            |
-| OS        | Fedora 44                                        |
-| OpenSSL   | 3.5.7 (9 Jun 2026) — system shared library       |
-| BoringSSL | 0.20260803.0 (shared library build from source)  |
-| AWS-LC    | v5.5.0 (shared library build from source)        |
-| Linking   | Dynamic (.so) for all libraries                  |
-| Build     | cmake Release, -O3 -march=native                 |
-| Date      | 2026-08-18                                       |
-
-
-
-
-## Summary Table (1 thread, ops/sec)
-
-
-
-### ML-KEM (Key Encapsulation)
-
-
-| Algorithm   | Operation | OpenSSL | BoringSSL | AWS-LC  |
-| ----------- | --------- | ------- | --------- | ------- |
-| ML-KEM-512  | keygen    | 47,890  | —         | 109,940 |
-| ML-KEM-512  | encaps    | 59,610  | —         | 113,796 |
-| ML-KEM-512  | decaps    | 40,749  | —         | 94,438  |
-| ML-KEM-768  | keygen    | 26,207  | 36,260    | 78,734  |
-| ML-KEM-768  | encaps    | 42,942  | 55,993    | 67,346  |
-| ML-KEM-768  | decaps    | 28,547  | 39,136    | 58,996  |
-| ML-KEM-1024 | keygen    | 17,602  | —         | 54,257  |
-| ML-KEM-1024 | encaps    | 31,470  | —         | 49,971  |
-| ML-KEM-1024 | decaps    | 21,588  | —         | 51,618  |
-
-
-
-
-### ML-DSA (Digital Signatures)
-
-
-| Algorithm | Operation | OpenSSL | BoringSSL | AWS-LC |
-| --------- | --------- | ------- | --------- | ------ |
-| ML-DSA-44 | keygen    | 12,259  | —         | 31,022 |
-| ML-DSA-44 | sign      | 2,301   | —         | 9,522  |
-| ML-DSA-44 | verify    | 10,866  | —         | 29,807 |
-| ML-DSA-65 | keygen    | 6,648   | 8,144     | 14,400 |
-| ML-DSA-65 | sign      | 1,487   | 2,809     | 5,828  |
-| ML-DSA-65 | verify    | 7,705   | 11,074    | 18,265 |
-| ML-DSA-87 | keygen    | 4,570   | —         | 10,488 |
-| ML-DSA-87 | sign      | 1,260   | —         | 4,882  |
-| ML-DSA-87 | verify    | 4,376   | —         | 11,118 |
-
-
-
-
-### SLH-DSA (Stateless Hash-Based Signatures)
-
-
-| Algorithm          | Operation | OpenSSL | BoringSSL | AWS-LC |
-| ------------------ | --------- | ------- | --------- | ------ |
-| SLH-DSA-SHA2-128s  | keygen    | 28.5    | 33.3      | —      |
-| SLH-DSA-SHA2-128s  | sign      | 3.9     | 4.5       | —      |
-| SLH-DSA-SHA2-128s  | verify    | 3,912   | 4,079     | —      |
-| SLH-DSA-SHA2-128f  | keygen    | 1,807   | —         | —      |
-| SLH-DSA-SHA2-128f  | sign      | 80.8    | —         | —      |
-| SLH-DSA-SHA2-128f  | verify    | 1,311   | —         | —      |
-| SLH-DSA-SHA2-192f  | keygen    | 1,171   | —         | —      |
-| SLH-DSA-SHA2-192f  | sign      | 42.0    | —         | —      |
-| SLH-DSA-SHA2-192f  | verify    | 768     | —         | —      |
-| SLH-DSA-SHA2-256f  | keygen    | 450     | —         | —      |
-| SLH-DSA-SHA2-256f  | sign      | 21.1    | —         | —      |
-| SLH-DSA-SHA2-256f  | verify    | 817     | —         | —      |
-| SLH-DSA-SHAKE-128f | keygen    | 624     | —         | —      |
-| SLH-DSA-SHAKE-128f | sign      | 27.4    | —         | —      |
-| SLH-DSA-SHAKE-128f | verify    | 449     | —         | —      |
-| SLH-DSA-SHAKE-256f | keygen    | 164     | 152       | —      |
-| SLH-DSA-SHAKE-256f | sign      | 8.5     | 7.8       | —      |
-| SLH-DSA-SHAKE-256f | verify    | 333     | 306       | —      |
-
-
-
-## SLH-DSA Performance Characteristics
-
-SLH-DSA is orders of magnitude slower than ML-DSA due to its hash-based construction:
-
-
-| Comparison    | ML-DSA-65 sign | SLH-DSA-SHA2-128s sign | SLH-DSA-SHA2-128f sign | Factor (vs ML-DSA) |
-| ------------- | -------------- | ---------------------- | ---------------------- | ------------------ |
-| OpenSSL ops/s | 1,487          | 3.9                    | 80.8                   | 381x / 18x slower  |
-| ns/op         | 672 µs         | 255 ms                 | 12.4 ms                | —                  |
-
-
-Key observations:
-
-- **'s' (small) variants trade speed for smaller signatures** — SHA2-128s sign takes 255ms per operation (3.9 ops/s). This makes it unsuitable for latency-sensitive applications.
-- **'f' (fast) variants are ~20x faster** than 's' variants for sign, but still 10-20x slower than ML-DSA.
-- **Verify is relatively fast** for all SLH-DSA variants (768-4,079 ops/s), making SLH-DSA viable when signatures are verified much more often than generated.
-- **SHAKE variants are slower than SHA2** variants of the same security level (~2x for sign), as SHAKE is computationally heavier.
-- **Higher security levels scale steeply** — SHA2-256f sign is 3.8x slower than SHA2-128f sign.
-- SLH-DSA's main value is as a **conservative fallback** — it relies only on hash function security (no lattice assumptions), providing insurance against future cryptanalytic advances against structured lattices.
-
-
-
-## Thread Scaling Analysis
-
-
-
-### ML-KEM-768 encaps — scaling factor (ops/sec relative to 1 thread)
-
-
-| Threads | OpenSSL | BoringSSL | AWS-LC |
-| ------- | ------- | --------- | ------ |
-| 1       | 1.00x   | 1.00x     | 1.00x  |
-| 2       | 2.02x   | 2.05x     | 1.78x  |
-| 4       | 3.24x   | 3.52x     | 2.58x  |
-| 8       | 5.12x   | 5.86x     | 3.75x  |
-
-
-
-
-### ML-DSA-65 sign — scaling factor
-
-
-| Threads | OpenSSL | BoringSSL | AWS-LC |
-| ------- | ------- | --------- | ------ |
-| 1       | 1.00x   | 1.00x     | 1.00x  |
-| 2       | 1.64x   | 1.65x     | 1.75x  |
-| 4       | 2.65x   | 2.70x     | 2.54x  |
-| 8       | 5.06x   | 3.79x     | 3.39x  |
-
-
-
-
-### SLH-DSA-SHA2-128f sign — scaling factor (OpenSSL)
-
-
-| Threads | OpenSSL | BoringSSL (SHA2-128s) |
-| ------- | ------- | --------------------- |
-| 1       | 1.00x   | 1.00x                 |
-| 2       | 1.62x   | 1.87x                 |
-| 4       | 4.03x   | 3.16x                 |
-| 8       | 5.97x   | 4.89x                 |
-
-
-**Observations:**
-
-- ML-KEM encaps scales well (3.2-3.5x at 4 threads, 5-6x at 8 threads). AWS-LC scales less linearly than OpenSSL/BoringSSL at high thread counts.
-- ML-DSA sign scales moderately (2.5-2.7x at 4 threads) due to rejection sampling introducing variable execution time.
-- SLH-DSA sign scales very well (4-6x at 8 threads) — the long per-operation time means thread management overhead is negligible relative to computation.
-- BoringSSL and OpenSSL show similar scaling characteristics with dynamic linking.
-
-
-
-## Cross-Library Comparison
-
-
-
-### Performance Ranking (single-thread ops/sec)
-
-**ML-KEM-768 encaps:**
-
-1. AWS-LC: 67,346 ops/s (1.00x baseline)
-2. BoringSSL: 55,993 ops/s (0.83x)
-3. OpenSSL: 42,942 ops/s (0.64x)
-
-**ML-DSA-65 sign:**
-
-1. AWS-LC: 5,828 ops/s (1.00x baseline)
-2. BoringSSL: 2,809 ops/s (0.48x)
-3. OpenSSL: 1,487 ops/s (0.26x)
-
-**ML-DSA-65 verify:**
-
-1. AWS-LC: 18,265 ops/s (1.00x baseline)
-2. BoringSSL: 11,074 ops/s (0.61x)
-3. OpenSSL: 7,705 ops/s (0.42x)
-
-**SLH-DSA-SHA2-128s verify (where comparable):**
-
-1. BoringSSL: 4,079 ops/s (1.00x baseline)
-2. OpenSSL: 3,912 ops/s (0.96x)
-
-**Key findings:**
-
-- **AWS-LC is consistently fastest** for ML-KEM and ML-DSA, 1.6-3.9x faster than OpenSSL. This reflects hand-optimized assembly implementations.
-- **BoringSSL** is 1.3-1.9x faster than OpenSSL for supported algorithms, positioned between AWS-LC and OpenSSL.
-- **OpenSSL** is slowest for ML-KEM/ML-DSA but has the broadest SLH-DSA coverage (all 12 variants).
-- **SLH-DSA performance is similar** between OpenSSL and BoringSSL for the overlapping variant (SHA2-128s), suggesting both use comparable hash-based implementations without architecture-specific optimizations.
-
-
-
-### Cost of Security Level Increase (OpenSSL, 1 thread)
-
-
-| Transition               | keygen      | encaps/sign | decaps/verify |
-| ------------------------ | ----------- | ----------- | ------------- |
-| ML-KEM-512 → 768         | 1.8x slower | 1.4x slower | 1.4x slower   |
-| ML-KEM-768 → 1024        | 1.5x slower | 1.4x slower | 1.3x slower   |
-| ML-DSA-44 → 65           | 1.8x slower | 1.5x slower | 1.4x slower   |
-| ML-DSA-65 → 87           | 1.5x slower | 1.2x slower | 1.8x slower   |
-| SLH-DSA-SHA2-128f → 192f | 1.5x slower | 1.9x slower | 1.7x slower   |
-| SLH-DSA-SHA2-192f → 256f | 2.6x slower | 2.0x slower | 1.1x slower   |
-
-
-
-
-## perf Findings
-
-
-
-### ML-KEM-768 encaps — perf stat (1 thread, 5 seconds)
-
-
-| Metric                    | OpenSSL | AWS-LC |
-| ------------------------- | ------- | ------ |
-| IPC (P-core)              | 4.7     | 3.2    |
-| Branch miss rate (P-core) | 0.4%    | 0.3%   |
-| LLC miss rate (P-core)    | 66.1%   | 71.5%  |
-| Backend bound (P-core)    | 18.0%   | 30.9%  |
-| Retiring (P-core)         | 75.4%   | 63.4%  |
-| Frontend bound (P-core)   | 4.6%    | 4.0%   |
-| Bad speculation (P-core)  | 2.0%    | 1.7%   |
-
-
-**Analysis:**
-
-- OpenSSL achieves **higher IPC** (4.7 vs 3.2) in this dynamic-link run, indicating good instruction-level parallelism.
-- AWS-LC is more **backend-bound** (30.9% vs 18.0%), suggesting it spends more time waiting for memory/execution resources — possibly the dynamic dispatch overhead or different code layout.
-- Both have very low branch miss rates (0.3-0.4%), confirming the algorithms are highly predictable.
-- Despite lower IPC, AWS-LC is 1.6x faster in ops/sec due to fewer total instructions needed per operation (algorithmic efficiency beats micro-architectural efficiency).
-- Near-zero context switches and page faults confirm this is a pure compute benchmark.
-
-
-
-## Intel IPP Crypto vs OpenSSL 4.0.1 (ML-KEM-768)
-
-This section compares Intel Cryptography Primitives Library 2.3.0 against OpenSSL 4.0.1 for ML-KEM-768 on an AVX-512-capable server.
-
-
-### Environment
-
-
-| Property       | Value                                              |
-| -------------- | -------------------------------------------------- |
-| Host           | demo-0.sandbox5415.opentlc.com                     |
-| CPU            | Intel Xeon Platinum 8488C (Sapphire Rapids)        |
-| PMU            | sapphire_rapids                                    |
-| ISA extensions | AVX-512F/DQ/BW/VL, AVX-512 IFMA, VBMI, VAES, GFNI |
-| Threads        | 1 (single-thread benchmark)                        |
-| OpenSSL        | 4.0.1 (built from source)                          |
-| IPP Crypto     | 2.3.0 (`v2.3.0`)                                   |
-| Date           | 2026-08-31                                         |
-
-
-IPP Crypto dispatches to its `k1` code path (AVX-512 IFMA) on this CPU. Profiling confirms hot functions use the `k1_cp_*` prefix (`k1_cp_NTT`, `k1_cp_samplePolyCBD`, `k1_cp_byteEncode`, etc.).
-
-> **Note:** Performance data below was collected with IPP Crypto 2.2.0. Version 2.3.0 fixes a multi-threaded ML-KEM `decaps` crash (stack-smashing when `threads > 1`); the benchmark now requires 2.3.0+ and runs all thread counts for decaps.
-
-
-
-### Benchmark Results (ops/sec)
-
-
-| Operation | OpenSSL 4.0.1 | IPP Crypto 2.3.0 | IPP vs OpenSSL |
-| --------- | -------------:| ----------------:| --------------:|
-| keygen    |        28,751 |           22,775 |     1.26× slower |
-| encaps    |        50,222 |           21,499 |     2.33× slower |
-| decaps    |        32,227 |           15,433 |     2.09× slower |
-
-
-IPP Crypto is competitive on keygen (~79% of OpenSSL throughput) but still roughly 2× slower on encaps and decaps.
-
-
-
-### perf stat Comparison (3-second runs, 1 thread)
-
-
-| Metric (keygen)   | OpenSSL | IPP Crypto |
-| ----------------- | -------:| ----------:|
-| Instructions      |  39.1 B |      41.5 B |
-| Cycles            |  12.9 B |      12.9 B |
-| Ops completed     |  70,912 |      45,056 |
-| Cycles/op         |  ~182k  |      ~287k  |
-| Branch misses     |  53.2 M |      42.8 M |
-
-
-| Metric (encaps)   | OpenSSL | IPP Crypto |
-| ----------------- | -------:| ----------:|
-| Instructions      |  54.7 B |      63.5 B |
-| Cycles            |  12.9 B |      13.0 B |
-| Ops completed     | 150,784 |      64,512 |
-| Cycles/op         |   ~86k  |      ~201k  |
-
-
-Both libraries consume similar total cycles over the same wall time, but OpenSSL completes significantly more operations — indicating lower per-operation overhead rather than a missing SIMD code path.
-
-
-
-### Hot Function Profile (keygen)
-
-
-**IPP Crypto (`k1` / AVX-512 IFMA path):**
-
-
-| Function              | % CPU  |
-| --------------------- | ------:|
-| `k1_cp_samplePolyCBD` |   24.7 |
-| `k1_cp_NTT`           |   19.2 |
-| `cp_SampleNTT_MB4`    |   17.5 |
-| `k1_cp_byteEncode`    |   17.0 |
-| `keccak_rnd_loop`     |   12.7 |
-| `k1_cp_multiplyNTT`   |    4.8 |
-
-
-**OpenSSL 4.0.1:**
-
-
-| Function         | % CPU  |
-| ---------------- | ------:|
-| `__KeccakF1600`  |   39.0 |
-| `scalar_ntt`     |   21.3 |
-| `matrix_expand`  |   15.1 |
-| `ossl_ml_kem_genkey` | 9.8 |
-
-
-
-### Hot Function Profile (encaps)
-
-
-**IPP Crypto:**
-
-
-| Function              | % CPU  |
-| --------------------- | ------:|
-| `k1_cp_samplePolyCBD` |   27.2 |
-| `k1_cp_inverseNTT`    |   11.6 |
-| `k1_cp_byteDecode`    |   10.3 |
-| `k1_cp_NTT`           |    9.0 |
-| `cp_SampleNTT_MB4`    |    8.1 |
-| `k1_cp_byteEncode`    |    7.7 |
-| `keccak_rnd_loop`     |   11.9 |
-| `k1_cp_Compress`      |    3.6 |
-
-
-OpenSSL concentrates work in a few tight routines; IPP Crypto spreads CPU time across CBD sampling, byte encode/decode, compress, and multi-buffer sampling helpers.
-
-
-
-### Analysis
-
-
-1. **AVX-512 IFMA dispatch is working.** IPP Crypto uses the `k1` platform code on this CPU. Keygen instruction count is within ~6% of OpenSSL, and the keygen performance gap is only ~1.3×.
-
-2. **Encaps/decaps remain ~2× slower** because IPP spends significant time in serialization and sampling paths that OpenSSL handles more efficiently:
-   - `k1_cp_byteEncode` / `k1_cp_byteDecode` / `k1_cp_Compress` — not prominent in OpenSSL's hot path
-   - `cp_SampleNTT_MB4` — multi-buffer sampling overhead (~17% on keygen, ~8% on encaps)
-   - `k1_cp_samplePolyCBD` — largest single cost on both keygen and encaps (~25–27%)
-
-3. **Keccak/SHA-3:** OpenSSL's hand-optimized `__KeccakF1600` assembly is extremely cycle-efficient despite appearing as a large fraction of its profile. IPP uses C-based `keccak_rnd_loop` (~13% on keygen).
-
-4. **RDRAND is not a significant factor** on this host. `k1_ippsPRNGenRDRAND` accounts for <0.5% of profile time. OpenSSL's software AES-CTR DRBG is similarly negligible.
-
-5. **Per-operation efficiency is the gap.** With similar total cycles and instruction counts on keygen, OpenSSL completes ~58% more operations. On encaps, IPP uses ~16% more instructions and ~2.3× more cycles per operation due to additional encode/decode/compress work in the hot path.
-
-
-
-### Conclusion
-
-
-On an AVX-512 IFMA server, Intel IPP Crypto uses the optimal `k1` code path and is competitive for ML-KEM-768 keygen (~79% of OpenSSL throughput). It remains slower for encaps and decaps because OpenSSL 4.0.1 has a leaner implementation with tighter Keccak assembly, less byte serialization overhead, and fewer abstraction layers between the API and the hot loops. IPP Crypto's advantage is more likely to appear in workloads that benefit from its multi-buffer primitives or on operations where IFMA-accelerated NTT dominates total cost.
-
-## Limitations
-
-1. **GnuTLS excluded from benchmarks**: GnuTLS 3.8.13 PQC support is non-functional for benchmarking — ML-DSA sign/verify returns immediately without performing real work, ML-KEM encaps/decaps is not exposed in the public API, and ML-KEM-1024 keygen is a no-op. The backend is still built but excluded from the benchmark sweep. See README for details.
-2. **BoringSSL limited algorithm coverage**: Only supports ML-KEM-768, ML-DSA-65, SLH-DSA-SHA2-128s, and SLH-DSA-SHAKE-256f. Cannot compare across security levels.
-3. **AWS-LC no SLH-DSA support**: This version of AWS-LC does not implement SLH-DSA.
-4. **Hybrid CPU variance**: The Intel Core Ultra 7 165U has P-cores + E-cores. Thread scheduling varies between runs, causing 10-30% variance in single-thread results depending on which core type is assigned.
-5. **Shared library name collision**: BoringSSL and AWS-LC both export `libcrypto.so`. Binaries must use RPATH/RUNPATH for correct resolution. A global `LD_LIBRARY_PATH` covering both will cause symbol resolution failures.
-6. **Not TLS performance**: This measures raw primitive operations, not protocol performance. Real TLS handshake cost includes serialization, network I/O, certificate parsing, and composite operations.
-
+# PQC Benchmark Report — 2026-11-26
+
+Source: [summary.csv](../results/20261126_183201/summary.csv) and [run.log](../results/20261126_183201/run.log).
+
+Test timestamp: **2026-11-26T18:32:01+00:00**, as recorded by the benchmark host.
+
+## Environment and coverage
+
+| Property | Recorded value |
+| --- | --- |
+| Host | demo-0.sandbox5256.opentlc.com |
+| CPU | Intel(R) Xeon(R) Platinum 8488C |
+| Online logical CPUs | 96 |
+| Physical cores per socket | 48 |
+| Kernel | 7.3.4-300.fc45.x86_64 |
+| CPU affinity | taskset -c 10-73 |
+| Threads tested | 1, 2, 4, 8, 16, 32, 64 |
+| Libraries | AWS-LC (5.15.0); BoringSSL (0.20261105.0); GnuTLS (3.8.14); IPP Crypto (2.4.0); OpenSSL (3.6.5); OpenSSL (4.1.0) |
+| Successful measurements | 616 |
+| Skipped attempts | 84 |
+| Failed attempts | 0 |
+
+The run tests ML-KEM and ML-DSA primitive operations. SLH-DSA was filtered out; this run supports no SLH-DSA performance conclusions. An em dash means no measurement was recorded for that combination, not zero throughput. GnuTLS exposes only ML-KEM-768 key generation in this client, plus the three ML-DSA parameter sets. BoringSSL coverage is limited to the parameter sets exposed by its backend.
+
+## Single-thread throughput (operations/second)
+
+### ML-KEM
+
+| Algorithm | Operation | AWS-LC (5.15.0) | BoringSSL (0.20261105.0) | GnuTLS (3.8.14) | IPP Crypto (2.4.0) | OpenSSL (3.6.5) | OpenSSL (4.1.0) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| ML-KEM-512 | keygen | 126,326.5 | — | — | 44,206.5 | 49,092.1 | 48,552.1 |
+| ML-KEM-768 | keygen | 81,419.7 | 47,741.2 | 101,661.7 | 29,359.9 | 32,515.1 | 32,733.3 |
+| ML-KEM-1024 | keygen | 57,147.2 | — | — | 20,652.9 | 21,299.4 | 21,451.0 |
+| ML-KEM-512 | encaps | 116,689.2 | — | — | 38,569.2 | 73,299.3 | 73,710.4 |
+| ML-KEM-768 | encaps | 78,744.5 | 74,155.7 | — | 27,266.5 | 56,846.6 | 57,954.1 |
+| ML-KEM-1024 | encaps | 54,837.9 | — | — | 20,226.7 | 42,927.8 | 43,600.6 |
+| ML-KEM-512 | decaps | 95,217.5 | — | — | 27,694.7 | 48,179.4 | 48,435.0 |
+| ML-KEM-768 | decaps | 64,644.9 | 48,380.3 | — | 19,678.5 | 36,516.0 | 37,003.3 |
+| ML-KEM-1024 | decaps | 45,960.6 | — | — | 14,757.4 | 27,803.0 | 28,118.2 |
+
+### ML-DSA
+
+| Algorithm | Operation | AWS-LC (5.15.0) | BoringSSL (0.20261105.0) | GnuTLS (3.8.14) | IPP Crypto (2.4.0) | OpenSSL (3.6.5) | OpenSSL (4.1.0) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| ML-DSA-44 | keygen | 36,605.0 | — | 19,784.5 | 41,468.5 | 12,075.2 | 32,886.4 |
+| ML-DSA-65 | keygen | 21,094.1 | 14,954.5 | 27,688.0 | 18,523.7 | 6,684.6 | 15,143.4 |
+| ML-DSA-87 | keygen | 13,087.5 | — | 18,258.1 | 16,077.6 | 4,839.3 | 14,254.5 |
+| ML-DSA-44 | sign | 12,738.8 | — | 4,568.9 | 11,431.1 | 2,220.3 | 8,670.0 |
+| ML-DSA-65 | sign | 8,025.2 | 4,263.8 | 10,751.3 | 6,956.2 | 1,368.9 | 5,322.8 |
+| ML-DSA-87 | sign | 6,385.0 | — | 8,853.4 | 5,859.9 | 1,173.9 | 4,660.9 |
+| ML-DSA-44 | verify | 35,695.7 | — | 18,759.5 | 39,580.3 | 11,009.6 | 40,935.7 |
+| ML-DSA-65 | verify | 21,267.4 | 18,485.1 | 29,873.9 | 25,035.7 | 7,147.5 | 26,708.5 |
+| ML-DSA-87 | verify | 13,096.1 | — | 18,997.0 | 15,944.6 | 4,560.2 | 17,475.1 |
+
+## Fastest measured library at one thread
+
+| Algorithm | Operation | Library | Operations/second |
+| --- | --- | --- | --- |
+| ML-KEM-512 | keygen | AWS-LC (5.15.0) | 126,326.5 |
+| ML-KEM-768 | keygen | GnuTLS (3.8.14) | 101,661.7 |
+| ML-KEM-1024 | keygen | AWS-LC (5.15.0) | 57,147.2 |
+| ML-KEM-512 | encaps | AWS-LC (5.15.0) | 116,689.2 |
+| ML-KEM-768 | encaps | AWS-LC (5.15.0) | 78,744.5 |
+| ML-KEM-1024 | encaps | AWS-LC (5.15.0) | 54,837.9 |
+| ML-KEM-512 | decaps | AWS-LC (5.15.0) | 95,217.5 |
+| ML-KEM-768 | decaps | AWS-LC (5.15.0) | 64,644.9 |
+| ML-KEM-1024 | decaps | AWS-LC (5.15.0) | 45,960.6 |
+| ML-DSA-44 | keygen | IPP Crypto (2.4.0) | 41,468.5 |
+| ML-DSA-65 | keygen | GnuTLS (3.8.14) | 27,688.0 |
+| ML-DSA-87 | keygen | GnuTLS (3.8.14) | 18,258.1 |
+| ML-DSA-44 | sign | AWS-LC (5.15.0) | 12,738.8 |
+| ML-DSA-65 | sign | GnuTLS (3.8.14) | 10,751.3 |
+| ML-DSA-87 | sign | GnuTLS (3.8.14) | 8,853.4 |
+| ML-DSA-44 | verify | OpenSSL (4.1.0) | 40,935.7 |
+| ML-DSA-65 | verify | GnuTLS (3.8.14) | 29,873.9 |
+| ML-DSA-87 | verify | GnuTLS (3.8.14) | 18,997.0 |
+
+## OpenSSL comparison
+
+At one thread, OpenSSL (4.1.0) / OpenSSL (3.6.5) throughput ratios range from **0.99×–1.02× for ML-KEM** and **2.27×–3.97× for ML-DSA** across the measured parameter sets and operations. ML-KEM performance is very similar between these two builds; ML-DSA shows a substantial improvement in the newer major version. These are ratios within this run, not an isolated version-upgrade experiment.
+
+## Thread scaling
+
+Speedup is aggregate throughput at N threads divided by the same library/algorithm/operation at one thread.
+
+### ML-KEM-768 key generation
+
+| Library | 1 threads | 2 threads | 4 threads | 8 threads | 16 threads | 32 threads | 64 threads |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| AWS-LC (5.15.0) | 1.00× | 1.98× | 3.95× | 7.85× | 15.55× | 28.58× | 30.55× |
+| BoringSSL (0.20261105.0) | 1.00× | 2.01× | 4.01× | 8.02× | 16.03× | 30.46× | 41.61× |
+| GnuTLS (3.8.14) | 1.00× | 2.00× | 3.99× | 7.99× | 15.97× | 30.38× | 43.62× |
+| IPP Crypto (2.4.0) | 1.00× | 1.99× | 3.94× | 4.93× | 5.06× | 5.13× | 5.18× |
+| OpenSSL (3.6.5) | 1.00× | 1.93× | 3.72× | 7.31× | 14.08× | 24.84× | 32.85× |
+| OpenSSL (4.1.0) | 1.00× | 1.98× | 3.95× | 7.89× | 15.84× | 29.87× | 42.15× |
+
+### ML-DSA-65 key generation
+
+| Library | 1 threads | 2 threads | 4 threads | 8 threads | 16 threads | 32 threads | 64 threads |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| AWS-LC (5.15.0) | 1.00× | 1.99× | 3.99× | 7.96× | 15.94× | 30.19× | 42.15× |
+| BoringSSL (0.20261105.0) | 1.00× | 1.99× | 3.99× | 7.96× | 15.98× | 29.44× | 39.56× |
+| GnuTLS (3.8.14) | 1.00× | 2.01× | 4.05× | 8.06× | 16.21× | 29.77× | 41.89× |
+| IPP Crypto (2.4.0) | 1.00× | 2.00× | 3.99× | 7.96× | 15.03× | 15.87× | 15.99× |
+| OpenSSL (3.6.5) | 1.00× | 1.98× | 3.95× | 7.80× | 15.63× | 29.15× | 40.87× |
+| OpenSSL (4.1.0) | 1.00× | 1.99× | 3.98× | 7.95× | 15.89× | 30.14× | 43.56× |
+
+### ML-KEM-768 encapsulation
+
+| Library | 1 threads | 2 threads | 4 threads | 8 threads | 16 threads | 32 threads | 64 threads |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| AWS-LC (5.15.0) | 1.00× | 1.98× | 3.89× | 7.85× | 15.58× | 28.49× | 32.03× |
+| BoringSSL (0.20261105.0) | 1.00× | 2.01× | 4.02× | 8.03× | 16.07× | 30.51× | 41.82× |
+| GnuTLS (3.8.14) | — | — | — | — | — | — | — |
+| IPP Crypto (2.4.0) | 1.00× | 2.00× | 4.01× | 8.00× | 10.62× | 10.83× | 10.87× |
+| OpenSSL (3.6.5) | 1.00× | 1.92× | 3.80× | 7.48× | 14.80× | 27.06× | 37.93× |
+| OpenSSL (4.1.0) | 1.00× | 1.98× | 3.95× | 7.90× | 15.80× | 30.04× | 42.54× |
+
+### ML-DSA-65 signing
+
+| Library | 1 threads | 2 threads | 4 threads | 8 threads | 16 threads | 32 threads | 64 threads |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| AWS-LC (5.15.0) | 1.00× | 2.00× | 3.99× | 7.95× | 15.93× | 30.17× | 43.04× |
+| BoringSSL (0.20261105.0) | 1.00× | 1.97× | 3.90× | 7.83× | 15.71× | 28.97× | 39.05× |
+| GnuTLS (3.8.14) | 1.00× | 1.99× | 3.97× | 7.94× | 15.90× | 29.38× | 41.01× |
+| IPP Crypto (2.4.0) | 1.00× | 1.97× | 3.99× | 7.95× | 15.84× | 29.96× | 40.17× |
+| OpenSSL (3.6.5) | 1.00× | 1.95× | 3.83× | 7.77× | 15.34× | 29.74× | 40.68× |
+| OpenSSL (4.1.0) | 1.00× | 1.99× | 3.93× | 7.90× | 15.69× | 30.03× | 43.04× |
+
+At 64 threads the throughput gains are sublinear. The recorded affinity is taskset -c 10-73; the host reports 96 online logical CPUs and 48 physical cores per socket. Logical thread counts must not be interpreted as independent physical cores. IPP key generation saturates earlier than the other libraries in the displayed examples; this run contains no hardware-counter evidence establishing the cause.
+
+## IPP Crypto and OpenSSL
+
+| ML-KEM-768 operation | OpenSSL (4.1.0) | IPP Crypto (2.4.0) | IPP / OpenSSL |
+| --- | --- | --- | --- |
+| keygen | 32,733.3 | 29,359.9 | 0.90× |
+| encaps | 57,954.1 | 27,266.5 | 0.47× |
+| decaps | 37,003.3 | 19,678.5 | 0.53× |
+
+IPP remains slower on these single-thread ML-KEM operations, but its ML-DSA performance is more competitive. Select by operation and concurrency rather than treating one library as uniformly fastest.
+
+## GnuTLS no-op screening
+
+The report excludes unsupported GnuTLS client combinations and rates above 1,000,000 operations/second **per thread** as suspected no-ops. The threshold is a conservative screening heuristic, not proof of correctness. Aggregate rates are divided by thread count before screening. 0 of 616 source rows were excluded. The original CSV is unchanged. The supplied GnuTLS rows do not cross this threshold. Throughput alone cannot establish whether an operation is genuine; correctness must be checked on the measured host. Use `--exclude-gnutls` to omit all GnuTLS rows when the measured host cannot be validated.
+
+## Interpretation limits
+
+- Each CSV row is one timed measurement. There are no independent repeats or confidence intervals, so small gaps do not establish a stable ranking.
+- The logged sweep reports 616 successes, 84 skips and 0 failures. Skips represent unrecorded combinations, not successful zero-cost operations.
+- At multiple threads, `ns_per_op` is the reciprocal of aggregate throughput, not per-request latency. It must not be presented as a latency percentile.
+- Throughput does not validate signatures, shared secrets, or security properties. The benchmark client and algorithm coverage differ across libraries.
+- No fresh perf counters or flamegraphs accompany this run. Earlier profile percentages and root-cause estimates have been removed rather than applied to new builds.
+- Results measure raw cryptographic primitives, not TLS handshakes.
+
+The companion [AWS-LC / OpenSSL analysis](AWS-vs-OpenSSL.md) uses the same run. Regenerate the Excel workbook with `bash scripts/generate-report.sh results/20261126_183201` from the benchmark directory.

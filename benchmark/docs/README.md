@@ -108,9 +108,42 @@ Re-run steps 1 and 2 to upgrade an existing checkout. The dependency script chec
 installed version stamps, updates source tags, and rebuilds older or unknown
 installations. GnuTLS also rebuilds when the pinned leancrypto version changes.
 Set `NPROC=8` when running the dependency script to limit parallel build jobs.
-Existing performance reports retain the versions originally measured; run a new
-sweep for updated comparisons. Benchmark output records the linked library version;
-BoringSSL uses its installed build stamp because it lacks a release version API.
+The current analysis in [REPORT.md](REPORT.md) uses run `20261126_183201`.
+
+### Generate the Excel report
+
+From the `benchmark` directory:
+
+```bash
+bash scripts/generate-report.sh results/20261126_183201
+# Also refresh the Markdown analysis from the same measurements:
+bash scripts/generate-report.sh results/20261126_183201 --update-analysis
+```
+
+The default output is `report/PQC Algorithms comparison (update <YYYY-MM-DD>).xlsx`.
+The workbook follows the reference layout: raw `summary`, ML-KEM and ML-DSA
+comparison tables and the example’s native 3D clustered-column charts, and key-generation scaling tables for
+ML-KEM-768 and ML-DSA-65. It includes every measured library, thread count and
+parameter set. Dates and library labels come from the selected run, with the
+recorded timezone preserved. Missing measurements display `n.a.`; they are not
+converted into zero throughput. Comparison and scaling tables use `COUNTIFS`/`SUMIFS` formulas against the raw inputs, with `INDEX`/`MATCH` labels and formula-driven chart data. The example’s chart sheets, colors, right-side legend, value labels and 3D viewing angles are preserved.
+
+The script requires Node.js, Python 3 (standard library only), and `@oai/artifact-tool`. In Codex it finds the bundled
+runtime automatically. Elsewhere, set `NODE_BIN` to your Node executable and
+`ARTIFACT_TOOL_NODE_MODULES` to a directory containing the package. It does not
+install packages or alter the input CSV. Use `--output FILE.xlsx` to choose a
+workbook path, or `--preview-dir DIR` to render QA previews of the authoring model. The renderer shows charts in 2D; the saved Excel workbook preserves the example’s native 3D chart definitions. Use `--template FILE.xlsx` to select another copy of the example. `PYTHON_BIN` can select the Python executable.
+
+GnuTLS screening removes unsupported backend combinations and flags rates above
+1,000,000 operations/second **per thread** as suspected no-ops. This is a
+conservative heuristic rather than proof that an operation ran correctly. A
+64-thread aggregate rate is divided by 64 before comparison. Excluded rows are
+removed from comparisons and listed with reasons on an `Excluded measurements`
+sheet; the original CSV remains unchanged. There are no such exclusions in the
+current run. To omit GnuTLS entirely, use `--exclude-gnutls`. Change the screening
+limit with `--gnutls-max-ops-per-thread NUMBER`.
+
+Parser and filtering checks: `node --test scripts/generate-report.test.mjs`.
 
 ### Dynamic Linking Note
 
@@ -215,14 +248,14 @@ This design measures pure algorithm throughput without synchronization artifacts
 
 - **BoringSSL**: Only supports ML-KEM-768, ML-DSA-65, SLH-DSA-SHA2-128s, and SLH-DSA-SHAKE-256f (limited parameter sets). Returns exit code 2 for unsupported combinations.
 - **AWS-LC**: Full ML-KEM and ML-DSA support. **No SLH-DSA support** in this version.
-- **Intel IPP Crypto**: Full ML-KEM (512/768/1024) and ML-DSA (44/65/87) support with FIPS 203/204 compliant implementations. **No SLH-DSA support**. Uses CPU-specific optimizations (AVX-512, AVX2, SSE4.2) dispatched at runtime. ML-KEM and ML-DSA APIs are stable as of 2.4.0; preview macros are no longer required. Requires RDRAND/RDSEED hardware RNG support (Intel Ivy Bridge+ / AMD Zen+). Version **2.3.0+** is required (fixes a multi-threaded ML-KEM `decaps` stack-smashing bug present in 2.2.0).
+- **Intel IPP Crypto**: Full ML-KEM (512/768/1024) and ML-DSA (44/65/87) support with FIPS 203/204 compliant implementations. **No SLH-DSA support**. Uses CPU-specific optimizations (AVX-512, AVX2, SSE4.2) dispatched at runtime. ML-KEM and ML-DSA APIs are stable as of 2.4.0; preview macros are no longer required. Requires RDRAND/RDSEED hardware RNG support (Intel Ivy Bridge+ / AMD Zen+). The pinned release supports multithreaded ML-KEM decapsulation.
 - **ML-KEM-512**: Not supported by BoringSSL.
 
 
 
 ### GnuTLS PQC Support (leancrypto)
 
-GnuTLS 3.8.14 requires the `--with-leancrypto` configure flag to enable PQC algorithms. Without it, keygen calls are no-ops (completing in nanoseconds instead of microseconds) and sign/verify return empty results. The `build-deps.sh` script builds leancrypto 1.9.1 from source and configures GnuTLS with PQC enabled.
+GnuTLS 3.8.14 requires the `--with-leancrypto` configure flag to enable PQC algorithms. Without it, unsupported operations may fail or produce misleading timings. Validate output and return codes before accepting benchmark results. The `build-deps.sh` script builds leancrypto 1.9.1 from source and configures GnuTLS with PQC enabled.
 
 **Supported operations** (verified via dry-run):
 
@@ -230,7 +263,7 @@ GnuTLS 3.8.14 requires the `--with-leancrypto` configure flag to enable PQC algo
 | Algorithm   | keygen | sign | verify | encaps/decaps                |
 | ----------- | ------ | ---- | ------ | ---------------------------- |
 | ML-KEM-768  | yes    | —    | —      | Not in public API (TLS-only) |
-| ML-KEM-1024 | no-op  | —    | —      | Not in public API (TLS-only) |
+| ML-KEM-1024 | excluded | —    | —      | Not in public API (TLS-only) |
 | ML-DSA-44   | yes    | yes  | yes    | —                            |
 | ML-DSA-65   | yes    | yes  | yes    | —                            |
 | ML-DSA-87   | yes    | yes  | yes    | —                            |
@@ -239,7 +272,7 @@ GnuTLS 3.8.14 requires the `--with-leancrypto` configure flag to enable PQC algo
 **Key findings:**
 
 - ML-DSA sign/verify requires `gnutls_privkey_sign_data2()` / `gnutls_pubkey_verify_data2()` with `GNUTLS_SIGN_MLDSA{44,65,87}`. The generic `gnutls_privkey_sign_data(..., GNUTLS_DIG_SHA256, ...)` does not work for ML-DSA.
-- ML-KEM-768 keygen works (10.9 µs/op); ML-KEM-1024 keygen is a stub in this version.
+- ML-KEM-768 keygen is included in the current run (9.84 µs per operation at one thread). ML-KEM-1024 is excluded by this benchmark backend. These rates alone do not validate key material.
 - ML-KEM encaps/decaps are not exposed in the GnuTLS public API — ML-KEM is only available as TLS hybrid key exchange (e.g., X25519MLKEM768).
 - Reference: [RHEL 10 PQC Interoperability](https://access.redhat.com/articles/7119430) confirms GnuTLS supports ML-DSA-44/65/87 signing and ML-KEM hybrid TLS groups.
 

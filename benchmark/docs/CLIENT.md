@@ -220,9 +220,8 @@ Library (version),algorithm,operation,threads,total_ops,ops_per_sec,ns_per_op
 Example:
 
 ```
-OpenSSL (4.0.1),ML-KEM-768,encaps,4,602112,150528.0,6643.3
-AWS-LC (5.15.0),ML-DSA-65,sign,1,17484,5828.0,171602.5
-BoringSSL (0.20261105.0),SLH-DSA-SHA2-128s,verify,1,12237,4079.0,245159.1
+OpenSSL (4.1.0),ML-KEM-512,keygen,1,145664,48552.1,20596.4
+AWS-LC (5.15.0),ML-DSA-65,sign,1,24320,8025.2,124607.9
 ```
 
 
